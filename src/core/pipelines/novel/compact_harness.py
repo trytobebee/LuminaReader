@@ -15,7 +15,7 @@ from .model_client import count_openai_input, model_identity
 from .usage import UsageLimitError
 from dataclasses import replace
 
-VERSION='reader-compact-harness-v2.1.1'
+VERSION='reader-compact-harness-v2.2'
 
 KNOWLEDGE_TOOLS=[
  {'name':'get_context','description':'读取试点范围、通读覆盖、剧情阶段和遗留疑点。摘要用于定位。','arguments':{'offset':'默认0，阶段分页起点'}},
@@ -27,6 +27,9 @@ KNOWLEDGE_TOOLS=[
 ]
 
 PROMPT="""你是这本书的V2交互阅读助手。所有问题使用同一个决策/执行/观察循环。
+先检查knowledge_scope.capabilities。工具available=false表示该类索引未构建，不表示书中没有相关事件。
+没有结局账本时，使用章节摘要和人物定位，再scan/read核对范围原文，必要时extract与aggregate临时整理；
+不得把缺失账本的空数组当作0人。不能证明完整覆盖时交付已确认内容，并在unresolved明确覆盖缺口。
 先查compact索引和短原文证据包；证据足够就回答。发现结局、身份、范围或因果缺口时，
 沿事件/状态/线索读取局部原文；覆盖缺失时可用read/scan分页深读。没有固定提问类别路由。
 试点只有原稿1738-1841的104章；不要声称这是整本书。范围之外需明确说明或澄清。
@@ -45,7 +48,8 @@ context.scope若给定，表示本题讨论的事件时间范围。后文结局�
 execute每次1-4个调用，按顺序执行，可用 $此前调用ID.字段 引用结果。
 get_context的阶段与search_knowledge的摘要是线索。get_evidence/read得到的原文才能直接支撑事实。
 不要每次读整段剧情。get_outcomes提供已逐批核对的人物结局和境界，统计时必须枚举此完整账本，
-再以typed_compute按identity_key去重、sum count。完整统计声明complete_census；不能靠搜索top-k报总数。
+再以typed_compute按identity_key去重、sum count。没有账本时可按范围scan/read、extract/aggregate建立临时名单。
+完整统计声明complete_census并证明覆盖；不能靠搜索top-k报总数。
 若只问某一小场事件，应按对应事件引用过滤，不把整段所有死者混入。
 核对受伤、断臂、未知、元神被收、肉身毁坏与确认消亡；接齐后续获救或最终死亡证据。
 历史assistant回答和用户推测仅用于理解讨论，不是书内事实依据；与原文冲突时保留修正及来源。
@@ -112,7 +116,23 @@ class CompactTools(ReaderTools):
         return {'manifest':{k:self.manifest.get(k) for k in ('start','end','chapter_count','coverage_method')},
                 'units':[card(r) for r in units[offset:offset+8]],
                 'arcs':[card(r) for r in self.records.values() if r['kind']=='arc' and intersects(r,self.question_scope)],
-                'next_offset':offset+8 if offset+8<len(units) else None}
+                'next_offset':offset+8 if offset+8<len(units) else None,
+                'chapter_page':self.tool_catalog({'start':(self.question_scope or {}).get('start',self.manifest['start']),
+                    'end':(self.question_scope or {}).get('end',self.manifest['end']),'offset':offset,'limit':24},state)}
+
+    def source_refs(self,record):
+        refs=all_refs(record)
+        if refs:return refs
+        # Existing chapter-level hints have no paragraph provenance. Localize
+        # them against raw text at retrieval time, without creating new facts.
+        hint=' '.join(str(record.get(k,'')) for k in ('summary','action','name','role'))
+        words=terms(hint);result=[]
+        for chapter in record.get('source_chapter_ids',[]):
+            paragraphs=self.paragraphs(chapter)
+            ranked=sorted(range(len(paragraphs)),key=lambda n:(-len(words&terms(paragraphs[n][1])),n))[:2]
+            for n in ranked:
+                result.extend(ref for ref,_ in paragraphs[max(0,n-1):n+2])
+        return list(dict.fromkeys(result))
 
     def tool_search_knowledge(self,args,state):
         query=args.get('query','')
@@ -151,7 +171,7 @@ class CompactTools(ReaderTools):
     def tool_get_evidence(self,args,state):
         refs=args.get('refs',[])
         if not isinstance(refs,list) or any(not isinstance(k,str) for k in refs):raise ToolError('refs必须是数组')
-        refs=list(dict.fromkeys(refs+[ref for key in self.ids(args) for ref in all_refs(self.records[key])]))
+        refs=list(dict.fromkeys(refs+[ref for key in self.ids(args) for ref in self.source_refs(self.records[key])]))
         if not refs:raise ToolError('需要记录ID或原文引用')
         cursor=integer(args.get('cursor'),0,0,len(refs))
         cap=integer(args.get('max_chars'),14000,100,20000)
@@ -170,6 +190,10 @@ class CompactTools(ReaderTools):
         return {'passages':selected,'passage_ids':list(selected),'next_cursor':end if end<len(refs) else None,'total_passages':len(refs)}
 
     def tool_get_outcomes(self,args,state):
+        if not any(r['kind']=='outcome' for r in self.records.values()):
+            return {'available':False,'all_records':False,'records':[],'record_ids':[],
+                'reason':'当前索引未提供完整人物结局账本；空结果不能视为零死者。',
+                'fallback':'按章节摘要定位，scan/read原文并extract/aggregate整理；覆盖不足则明确部分回答。'}
         records=[r for r in self.records.values() if r['kind']=='outcome' and intersects(r,self.question_scope)]
         # Legacy prose notes contain already-resolved commentary. Only actual
         # unknown person states become gaps; qualifying uncertainties stay with
@@ -227,14 +251,12 @@ class CompactHarness(Harness):
                 self.execute({'id':'boot_source','tool':'read','arguments':{'chapter_ids':[r['chapter_index'] for r in scoped],'max_chars':16000}})
             else:
                 self.execute({'id':'boot_context','tool':'get_context','arguments':{}})
-                refs=[]
+                refs=[ref for row in scoped[:1]+scoped[-1:] for ref,_ in self.tools.paragraphs(row['chapter_index'])[:3]]
                 for row in self.state['observations']['boot_links']['records']:
-                    refs.extend(all_refs(row)[:4])
+                    refs.extend(self.tools.source_refs(row)[:4])
                 for arc in self.state['observations']['boot_context']['arcs']:
                     arc_refs=arc.get('refs',[])
                     refs.extend(arc_refs[:1]+arc_refs[-2:])
-                for row in scoped[:1]+scoped[-1:]:
-                    refs.extend(ref for ref,_ in self.tools.paragraphs(row['chapter_index'])[:3])
                 self.state['priority_refs']=list(dict.fromkeys(refs))
                 if refs:self.execute({'id':'boot_evidence','tool':'get_evidence','arguments':{'refs':self.state['priority_refs'],'max_chars':12000}})
 
@@ -265,7 +287,8 @@ class CompactHarness(Harness):
             'range':[min(r.get('chapter_ids') or [r['chapter_index']]),max(r.get('chapter_ids') or [r['chapter_index']])],
             'refs':r.get('refs',[])[:1]+r.get('refs',[])[-2:]} for r in maps.values()]
         value['knowledge_scope']={'start':self.tools.manifest['start'],'end':self.tools.manifest['end'],
-            'processed_chapters':len(self.tools.manifest['processed_chapters']),'source_revision':self.tools.manifest['source_revision']}
+            'processed_chapters':len(self.tools.manifest['processed_chapters']),'source_revision':self.tools.manifest['source_revision'],
+            'capabilities':sorted({r['kind'] for r in self.tools.records.values()})}
         return value
 
     def decide(self,finish_only=False):
@@ -396,7 +419,9 @@ class CompactHarness(Harness):
             raise ToolError('问题范围存在未处理章节；需深读或明确部分回答')
         if 'complete_census' in decision.get('evidence_requirements',[]):
             results=[v for v in self.state['observations'].values() if v.get('all_records') is True]
-            if not results:raise ToolError('完整统计必须读取完整结局账本，而非top-k')
+            scoped={r['chapter_index'] for r in self.tools.scoped(self.context.get('scope') or {})}
+            source_covered=scoped<=set(self.state['fully_read'])
+            if not results and not source_covered and not decision.get('unresolved'):raise ToolError('缺少完整结局账本或完整覆盖证明，需核对原文或明确部分回答的覆盖缺口')
             scope=self.context.get('scope')
             entire=not scope or (scope['start']<=self.tools.manifest['start'] and scope['end']>=self.tools.manifest['end'])
             gaps={g['id']:g['text'] for r in results for g in r.get('evidence_gaps',[])} if entire else {}
@@ -417,8 +442,8 @@ class CompactHarness(Harness):
             coverage_plan=self.state.get('coverage_plan'),
             token_count_requests=self.state.get('token_count_requests',0),
             reading_depth='focused_source' if any(s['tool'] in {'read','scan','extract'} for s in self.state['steps']) else 'compact_evidence',
-            index_coverage={'chapters':len(self.tools.manifest['processed_chapters']),'method':'full_source_pass','semantic_status':'model_reviewed_not_human_adjudicated'})
-        result['coverage']=f"试点通读索引覆盖{len(self.tools.rows)}章；本题取回原文{len(self.state['evidence'])}段。"+result.get('coverage','')
+            index_coverage={'chapters':len(self.tools.manifest['processed_chapters']),'method':self.tools.manifest.get('coverage_method','full_source_pass'),'semantic_status':'model_reviewed_not_human_adjudicated'})
+        result['coverage']=f"试点索引覆盖{len(self.tools.rows)}章；本题取回原文{len(self.state['evidence'])}段。"+result.get('coverage','')
         # Source evidence and typed extractions can propose a repair; an answer
         # itself never becomes a canonical book fact.
         if result['harness']['reading_depth']=='focused_source' or decision.get('gap_resolutions'):

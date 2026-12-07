@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LuminaReader · 索引对照</title></head>
+<body><div id="comparison-app" class="ablation"><header><div class="eyebrow">LUMINA READER · 小石寨 104 章</div><h1>同一套问答流程，旧索引与增强索引</h1><p>复用已有预处理，比较索引对回答质量、原文读取和费用的影响。</p><nav><a href="/comparison.html">此前的历史对比</a><a href="/">打开 Reader</a></nav></header>
+<section class="totals" id="totals" aria-live="polite"></section><p id="status" role="status">读取实验进度…</p><section id="validation-notes"><p class="provenance">两边均为 GPT-6.1 Sol / medium，问题、原文、prompt、工具和预算相同。每题每侧上限 $0.50，整轮上限 $5。V1 旧答案保留；本页两边都是本轮新生成的答案。</p><p class="provenance">本轮新增预处理模型费用 $0。V1 既有预处理费用未知；V2 既有预处理已知 $8.8343，另有 $0.4223 未决预留。未将这些历史费用摊入问答。</p></section>
+<div class="workspace"><aside><h2>五个固定问题</h2><div id="case-list"></div><p class="aside-note">逐题交替先后顺序。每侧只跑一次，保留中止和失败。核对项来自此前原文审阅，不发送给模型。</p></aside><main id="case-detail"><div class="placeholder">等待答案…</div></main></div>
+<footer>费用按 API 回传用量及标准单价估算。去缓存优惠费用把全部输入按 $2/百万、输出按 $10/百万重算，用于排除缓存折扣影响。推理 token 已包含在输出中。准确性按原文要点人工式审阅，由本次助手执行；不是独立盲评，也不代表整本书准确率。</footer></div><script type="module" src="/src/ablation.js"></script></body></html>

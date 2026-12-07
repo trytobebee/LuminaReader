@@ -67,6 +67,7 @@ class CompactHarnessTest(TestCase):
 
     def test_complete_census_rejects_missing_or_undisclosed_coverage(self):
         engine=self.engine();engine.state['evidence']['c1739p0']={'chapter_index':1739,'title':'幸存','text':'念安获救，活了下来。'}
+        engine.state['fully_read']=[]
         decision={'action':'answer','answer':'确认名单','citations':['c1739p0'],'evidence_requirements':['complete_census'],'unresolved':[]}
         with self.assertRaises(ToolError):engine.validate_final(decision)
         engine.tools.records['unknown_fate']={'id':'unknown_fate','kind':'outcome','chapter_index':1738,

@@ -111,6 +111,16 @@ def comparison_page():
     return redirect('http://127.0.0.1:5174/comparison.html')
 
 
+@app.get('/api/index-ablation')
+def index_ablation_data():
+    if READER_VERSION!='v2':return jsonify({'error':'仅V2试点服务提供对比'}),404
+    path=Path(os.getenv('LUMINA_ABLATION_REPORT',str(Path(app.root_path).parents[1]/'data/index-ablation/2026-12-07/report.json')))
+    if not path.exists():return jsonify({'status':'not_started','cases':[]})
+    response=jsonify(json.loads(path.read_text()))
+    response.headers['Cache-Control']='no-store'
+    return response
+
+
 @app.get("/api/usage")
 def cumulative_usage():
     response = jsonify(Spending(DB_PATH).snapshot())

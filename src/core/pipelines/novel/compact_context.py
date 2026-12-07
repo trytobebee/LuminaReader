@@ -6,7 +6,7 @@ from collections import Counter
 from .compact_index import all_refs
 from .qa import terms
 
-TEXT_FIELDS=('name','entity','label','summary','action','result','condition','rank','reason','description','value')
+TEXT_FIELDS=('name','entity','label','summary','action','result','condition','rank','reason','description','value','role')
 
 
 def chapter_of(ref):
@@ -15,7 +15,7 @@ def chapter_of(ref):
 
 
 def chapters(record):
-    ids=set(record.get('chapter_ids',[]))
+    ids=set(record.get('chapter_ids',[]))|set(record.get('source_chapter_ids',[]))
     ids.update(chapter_of(ref) for ref in all_refs(record))
     ids.discard(None)
     return ids or {record['chapter_index']}
@@ -26,7 +26,7 @@ def intersects(record,scope):
 
 
 def card(record):
-    keys={'id','kind','chapter_index','name','entity','property','value','label','summary','action','result',
+    keys={'id','kind','chapter_index','name','entity','property','value','label','summary','action','result','role','aliases','source_chapter_ids',
           'epistemic','story_time','participants','refs','status','chapter_ids','event_ids','phase_ids',
           'identity_key','record_type','count','rank','rank_refs','final_state','final_refs','identity_refs',
           'event_refs','rank_evidence_available'}

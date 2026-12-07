@@ -199,3 +199,56 @@ same per-question cap; prior V1 and V2 answers remain frozen):
 Explicitly repair selected failed cases within their original remaining cap:
 .venv/bin/python scripts/repair_compact_comparison.py --cases CASE_ID
 Use --resume only to continue a saved budget-stopped repair checkpoint.
+
+Same-harness index ablation, started 2026-12-07
+----------------------------------------------
+The five existing questions now have a controlled two-arm comparison. Both
+arms use reader-compact-harness-v2.2, GPT-6.1 Sol / medium, identical raw
+chapters 1738-1841, questions, tool definitions and USD0.50 per-question caps.
+The legacy arm copies existing V1 summary/event/person fields into the common
+tool schema without adding semantic facts or paragraph citations. It lacks
+the rich arc/state/fate/clue indexes. Runtime lexical localization and raw
+reading remain available to both arms. Historical V1 answers are untouched.
+
+                     Legacy index      Rich index
+Known QA cost        USD0.788751       USD0.874065
+Total tokens         284,548           330,265
+Model requests       18                16
+Elapsed seconds      390.635           245.689
+Uncached-rate cost   USD0.704176       USD0.754850
+Source checks        15/25             23/25
+
+These are targeted assistant-reviewed coverage checks, including omissions,
+not blind or book-wide accuracy. The main 24 checks score 15/24 and 23/24;
+the extra source-number inconsistency is missed by both arms. The legacy
+arm answers the two small-range questions correctly at lower cost. The rich
+arm retrieves the failed breakthrough and bronze-warrior ranks, and its fate
+ledger supports the complete nine-person census. This run does not isolate
+the cost effectiveness of every preprocessing field, nor establish an optimal
+legacy harness: both arms still lose relevant already-read originals during
+final context compression. The rich story answer loses both final deaths.
+
+The offline audit identifies specific shared runtime repairs to prioritize:
+page large catalogs instead of dropping them; keep a bounded, provenance-led
+fact/state memory for raw-reading paths as well as prebuilt fate records;
+count real input before forcing an early budget final; preserve requested
+story endpoints and outcomes; distinguish unread evidence from missing book
+content. No paid repair reruns were made in this experiment.
+
+Total new QA cost is USD1.662816; new preprocessing cost is zero. Historical
+V1 preprocessing cost remains unknown. Existing rich preprocessing has known
+cost USD8.834349 plus USD0.422265 unresolved reservations, not charged again.
+All ten QA runs returned complete usage; every slot stayed within its cap.
+The 19 frozen historical answer hashes and all frozen experiment code/source
+hashes were verified. Price checks use the official GPT-6.1 Sol model page.
+
+Prepare offline, then explicitly run paid generation for unstarted slots:
+.venv/bin/python scripts/compare_index_ablation.py
+.venv/bin/python scripts/compare_index_ablation.py --run
+Completed AND failed slots are never regenerated; interrupted slots stop for
+accounting review. The runner aborts on changed frozen code, model or sources.
+Private snapshots, contract, answers, receipts, source review and validation:
+data/index-ablation/2026-12-07/
+Offline audit (no API): .venv/bin/python scripts/audit_index_ablation.py
+Open http://127.0.0.1:5174/ablation.html for paired answers, costs, source
+checks and execution/context audits. Earlier comparison archives are retained.
