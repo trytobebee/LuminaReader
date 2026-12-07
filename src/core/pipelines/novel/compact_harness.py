@@ -13,9 +13,10 @@ from .reader_tools import ReaderTools, TOOLS, ToolError, integer
 from .reader_workflows import WorkflowStore, canonical
 from .model_client import count_openai_input, model_identity
 from .usage import UsageLimitError
+from .reader_context import evidence_coverage, requested_refs, bounded_observations
 from dataclasses import replace
 
-VERSION='reader-compact-harness-v2.2'
+VERSION='reader-compact-harness-v2.3'
 
 KNOWLEDGE_TOOLS=[
  {'name':'get_context','description':'读取试点范围、通读覆盖、剧情阶段和遗留疑点。摘要用于定位。','arguments':{'offset':'默认0，阶段分页起点'}},
@@ -56,6 +57,7 @@ get_context的阶段与search_knowledge的摘要是线索。get_evidence/read得
 境界不由胜负推断。历史、回忆、传闻、推断和当下区分；匿名人物按事件身份区分。
 知识记录标为model_reviewed仍可能有误；发现冲突或语义不成立则读原文并保留疑点。
 state.evidence_memory保留较早读过的原文；available_passage_ids中的其余原文可再用get_evidence取回。观察窗口省略内容不代表书中缺证据，不能据此声称该剧情未覆盖。列为未知前应检查已有状态、关联事件及邻近原文。
+目录页必须沿next_call/next_offset续页，实际页长可能小于请求limit；不要重复请求已展示的同一页。evidence_coverage记录已经取回的章节，最终包没有展示不等于原文缺失。证据选择中的状态词只是原文检索信号，不自动裁定人物死活、身份或时序。
 state.known_facts是已取得账本中的状态。其final_refs已在evidence_memory中时，不得退回早期未知；存在反证须引用并解释。
 正文编号cNpM已对应原稿顺序N，actual_titles给出真实章名。不要将原稿顺序与标题数字混用。
 只问小场景时先用已取齐原文直接回答。范围统计用完整账本枚举与typed_compute，按需要一次合批取证。
@@ -263,21 +265,16 @@ class CompactHarness(Harness):
     def view(self):
         # Project before applying the observation limit. A large raw read is
         # represented by refs, with originals in a distinct durable channel.
-        observations={};seen=set();size=0
-        for key,raw in reversed(list(self.state['observations'].items())):
-            item=observation(raw);signature=canonical(item)
-            if signature in seen:continue
-            seen.add(signature)
-            if size+len(signature)<=10000:
-                observations[key]=item;size+=len(signature)
-        evidence=memory(self.state['evidence'],self.question,12000,self.state.get('claim_refs',[])+self.state.get('priority_refs',[]))
+        observations=bounded_observations(self.state['observations'],observation,10000)
+        evidence=self.evidence_memory(12000)
         known=[{k:r.get(k) for k in ('id','name','count','rank','final_state','rank_evidence_available')}
                | {'rank_refs':r.get('rank_refs',[])[:2],'final_refs':r.get('final_refs',[])[:2],
                   'reason':r.get('reason','')[:90],'unresolved':r.get('unresolved',[])[:2]}
                for r in self.tools.records.values() if r['id'] in self.state.get('known_record_ids',[]) and r['kind']=='outcome']
         value={'goal':self.state['goal'],'plan':self.state['plan'],'coverage':self.state['coverage'],
-               'required_chapter_ids':self.state['required_chapter_ids'],'observations':dict(reversed(list(observations.items()))),
-               'available_result_ids':list(self.state['observations']),'available_passage_ids':list(self.state['evidence']),
+               'required_chapter_ids':self.state['required_chapter_ids'],'observations':observations,
+               'available_result_ids':list(self.state['observations']),'available_passage_ids':list(evidence),
+               'evidence_coverage':evidence_coverage(self.state),
                'evidence_memory':evidence,'evidence_chapter_ids':sorted({p['chapter_index'] for p in self.state['evidence'].values()}),
                'known_facts':known,'budget':self.meter.summary(),
                'remaining_model_requests':self.limits.max_calls-self.meter.summary()['api_requests'],
@@ -291,6 +288,19 @@ class CompactHarness(Harness):
             'capabilities':sorted({r['kind'] for r in self.tools.records.values()})}
         return value
 
+    def evidence_memory(self,max_chars):
+        return memory(self.state['evidence'],self.question,max_chars,self.state.get('priority_refs',[]),
+            claim_refs=self.state.get('claim_refs',[]),focus_refs=requested_refs(self.state))
+
+    def final_packet(self,state=None):
+        state=state or self.view()
+        return {'question':self.question,'context':self.context,
+            'known_facts':[{k:r.get(k) for k in ('id','name','count','rank','final_state','final_refs','rank_refs')} for r in state['known_facts']],
+            'original_evidence':state['evidence_memory'],'evidence_coverage':evidence_coverage(self.state),
+            'story_map':state['story_map'],'computed':[observation(v) for v in self.state['observations'].values() if 'operator' in v],
+            'coverage_plan':self.state.get('coverage_plan',{}),
+            'remaining_budget_usd':self.limits.max_cost_usd-self.settled_cost-sum(self.reservations)}
+
     def decide(self,finish_only=False):
         self.progress(phase='planning',plan=self.state['plan'])
         payload={'question':self.question,'context':self.context,'tools':KNOWLEDGE_TOOLS+TOOLS,
@@ -302,23 +312,24 @@ class CompactHarness(Harness):
             del payload['state']['observations'][next(iter(payload['state']['observations']))]
             messages[1]['content']=canonical(payload)
         if len(canonical(messages))>self.limits.max_input_chars:
-            payload['state']['evidence_memory']=memory(self.state['evidence'],self.question,8000,self.state.get('claim_refs',[])+self.state.get('priority_refs',[]))
+            payload['state']['evidence_memory']=self.evidence_memory(8000)
             payload['state']['available_passage_ids']=list(payload['state']['evidence_memory'])
             messages[1]['content']=canonical(payload)
         remaining=self.limits.max_cost_usd-self.settled_cost-sum(self.reservations)
         bound=((len(canonical(messages).encode())+2048)*2.5+self.limits.max_output_tokens*10)/1e6
+        if bound>remaining and model_identity()[0]=='openai' and model_identity()[1].startswith('gpt-6.1-sol'):
+            count=count_openai_input(messages,{'type':'json_object'})
+            self._precount=(canonical(messages),count)
+            self.state['token_count_requests']=self.state.get('token_count_requests',0)+1
+            bound=((count+2048)*2.5+self.limits.max_output_tokens*10)/1e6
         final_cap=None
         if bound>remaining:
             # Keep a bounded final delivery possible after planning consumed
             # most of the budget. Use already collected originals, no new
             # reading and no increased question cap.
-            facts=[{k:r.get(k) for k in ('id','name','count','rank','final_state','final_refs','rank_refs')} for r in payload['state']['known_facts']]
-            selected=memory(self.state['evidence'],self.question,7000,self.state.get('claim_refs',[])+self.state.get('priority_refs',[]))
-            final={'question':self.question,'context':self.context,'known_facts':facts,'original_evidence':selected,
-                   'story_map':payload['state']['story_map'],
-                   'computed':[observation(v) for v in self.state['observations'].values() if 'operator' in v],
-                   'coverage_plan':self.state.get('coverage_plan',{}),'remaining_budget_usd':remaining}
+            final=self.final_packet(payload['state'])
             system='''只依据给定原文与已核对账本交付最终简短答案，不再规划工具调用。不要把已确认状态退回未知，不由胜负推断品阶，泛称宗师不能补成六品。历史死亡不计现场，同一人去重。先给核心结论、必要名单及来源，未解决项简列。输出JSON：{"goal":"目标","plan":[],"coverage":"targeted","context_dependencies":[],"action":"answer","answer":"简短Markdown回答","citations":["已给原文ID"],"unresolved":[],"coverage_plan":{},"covered_aspects":[]}。引用只能来自original_evidence；摘要用于定位。总篇幅约800字，优先完成问题核心内容。'''
+            system+=' evidence_coverage中的章节已经取回；未显示的原文不能称为原书缺失。没有足够依据时准确说明本次尚未核对的内容。'
             messages=[{'role':'system','content':system},{'role':'user','content':canonical(final)}]
             count=count_openai_input(messages,{'type':'json_object'})
             final_cap=min(self.limits.max_output_tokens,int((remaining-(count+2048)*2.5/1e6)*1e5)-64)

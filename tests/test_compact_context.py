@@ -20,7 +20,9 @@ class ProjectionTest(TestCase):
         original={'passages':{f'c9p{i}':{'chapter_index':9,'text':'原文'*100} for i in range(500)},'passage_ids':[f'c9p{i}' for i in range(500)]}
         result=observation(original)
         self.assertNotIn('passages',result)
-        self.assertEqual(len(result['passage_ids']),500)
+        self.assertEqual(result['returned_passages'],500)
+        self.assertEqual(len(result['passage_id_preview']),60)
+        self.assertEqual(len(original['passage_ids']),500)
         self.assertLess(len(json.dumps(result)),10000)
 
     def test_memory_keeps_chapter_coverage_and_priority_closure(self):
@@ -85,3 +87,23 @@ class SavedPilotReplayTest(TestCase):
         engine=self.engine('rank');view=engine.view()
         self.assertIn('c1753p1',view['evidence_memory'])
         self.assertIn('终生无妄八品',view['evidence_memory']['c1753p1']['text'])
+
+
+ABLATION=ROOT/'data/index-ablation/2026-12-07'
+
+
+@skipUnless((ABLATION/'report.json').exists(),'private frozen ablation fixtures unavailable')
+class FrozenContextReplayTest(TestCase):
+    def test_existing_census_proof_and_final_deaths_survive_without_new_reading(self):
+        from scripts.replay_harness_context import hydrate
+        report=json.loads((ABLATION/'report.json').read_text())
+        for case_id,arm in [('full_census','legacy'),('story_arc_cached','compact')]:
+            case=next(r for r in report['cases'] if r['id']==case_id)
+            saved=json.loads((ABLATION/arm/'jobs'/case_id/'checkpoint.json').read_text())
+            with sqlite3.connect('file:'+str(ABLATION/arm/'book.db')+'?mode=ro',uri=True) as conn:
+                conn.row_factory=sqlite3.Row
+                with patch('src.core.pipelines.novel.reader_harness.completion',side_effect=AssertionError('offline only')),patch('src.core.pipelines.novel.compact_harness.count_openai_input',side_effect=AssertionError('offline only')):
+                    h=hydrate(conn,case,arm,saved);packet=h.final_packet()
+            expected={r for r,v in case[arm]['audit']['key_proof_memory'].items() if v['stored']}
+            self.assertTrue(expected<=packet['original_evidence'].keys())
+            self.assertEqual(h.state['evidence'],saved['state']['evidence'])

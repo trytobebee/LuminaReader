@@ -3,6 +3,7 @@ import json
 import re
 
 from .qa import terms
+from .reader_context import catalog_projection
 
 
 class ToolError(ValueError):
@@ -20,7 +21,7 @@ def flatten(values,depth=0):
 
 TOOLS = [
     {"name": "catalog", "description": "浏览目录，确定原稿顺序范围；分页返回章名和摘要线索。",
-     "arguments": {"start": "可选原稿顺序整数", "end": "可选原稿顺序整数", "offset": "默认0", "limit": "默认40，上限80"}},
+     "arguments": {"start": "可选原稿顺序整数", "end": "可选原稿顺序整数", "offset": "默认0，续页用next_offset", "limit": "默认24，请求上限80；实际按字符预算分页，续页用next_call"}},
     {"name": "search", "description": "检索线索；summary不是事实证据。all_matches可枚举全书候选章节，不能证明已读完。",
      "arguments": {"query": "必填关键词字符串", "mode": "index或original，默认index", "start": "可选原稿顺序", "end": "可选原稿顺序", "all_matches": "布尔，默认false", "limit": "默认12，上限40"}},
     {"name": "read", "description": "读取原文段落及出处。可按terms取命中段落前后文；不填terms时分页读全文。next_cursor非空表示尚未读完。",
@@ -85,12 +86,14 @@ class ReaderTools:
     def tool_catalog(self, args, state):
         rows = self.scoped(args)
         offset = integer(args.get("offset"), 0, 0, 10000000)
-        limit = integer(args.get("limit"), 40, 1, 80)
-        selected = rows[offset:offset + limit]
-        return {"chapters": [{"chapter_index": row["chapter_index"], "title": row["title"],
+        limit = integer(args.get("limit"), 24, 1, 80)
+        selected = rows[offset:offset + min(limit,24)]
+        return catalog_projection({"chapters": [{"chapter_index": row["chapter_index"], "title": row["title"][:160],
                               "summary_hint": (row["summary"] or "")[:180]} for row in selected],
                 "chapter_ids": [row["chapter_index"] for row in selected], "total": len(rows),
-                "next_offset": offset + limit if offset + limit < len(rows) else None}
+                "offset":offset,"requested_limit":limit,
+                "range":{"start":args.get('start',1),"end":args.get('end',max(self.rows,default=1))},
+                "next_offset": offset + len(selected) if offset + len(selected) < len(rows) else None})
 
     def tool_search(self, args, state):
         query = args.get("query", "")

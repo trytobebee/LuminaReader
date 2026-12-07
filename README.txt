@@ -252,3 +252,50 @@ data/index-ablation/2026-12-07/
 Offline audit (no API): .venv/bin/python scripts/audit_index_ablation.py
 Open http://127.0.0.1:5174/ablation.html for paired answers, costs, source
 checks and execution/context audits. Earlier comparison archives are retained.
+
+Offline shared-context repair, 2026-12-08
+---------------------------------------
+reader-compact-harness-v2.3 and reader-tools-v1.1 share bounded verbatim
+evidence selection and catalog projection. Bootstrap hints have a small soft
+budget; explicitly requested source and claim provenance take precedence.
+Generic literal state-change cues rank source passages without deciding facts.
+The final packet now keeps the planning evidence window (up to 12,000 source
+characters) instead of selecting another 7,000-character subset. Coverage
+metadata distinguishes material retrieved but omitted from unread chapters.
+Exact input counting precedes a budget fallback; the spending cap is unchanged.
+
+Catalog requests accept the old limit parameter, but actual pages are bounded
+by 24 entries and a character limit. next_call carries the unchanged source
+range and an offset computed from the actual returned count. One directory
+page is reserved in the observation window. Large raw reads show only a ref
+preview; complete passage_ids remain in backend results for tool references.
+Cache versions change, while historical answers, indexes and receipts remain.
+
+Replay uses the ten existing terminal states, reprojects catalog hints and
+builds new context packets. It executes no new read/scan/get_evidence action, model generation,
+input-count request or network call. All 80 original experiment files retain
+their hashes. New results do NOT replace paid answers or revise their scores.
+
+Previously audited evidence visibility (not answer accuracy):
+- Legacy full census: 9 of 11 probe passages had been retrieved. Visibility
+  rises from 1 to 9. With the old 7,000-character limit, selection alone keeps
+  7; retaining the planning window keeps all 9. The 2 unread final-death
+  passages remain absent. Identity paragraphs explicitly requested in the old
+  run are preserved alongside the three bell deaths.
+- Rich story recap: all 3 probes were retrieved, but only the departure was
+  visible. Both final-death passages now remain, restoring visibility to 3/3.
+- Legacy story recap: the final-death passages were never retrieved, so this
+  replay cannot recover them. The 80-chapter catalog now pages 16 at a time,
+  five pages total, without duplicates or omissions. Actual visible directory
+  content replaces the old oversized result that was dropped entirely.
+- Legacy rank comparison: the audited failed-breakthrough, bronze late-stage
+  and conflicting-rank passages were not retrieved; context repair does not
+  recover them. The rich rank run already displayed these passages, showing
+  that source visibility alone does not guarantee model interpretation.
+
+Offline replay, zero new API expense:
+.venv/bin/python scripts/replay_harness_context.py
+Private report and context packets:
+data/offline-harness-replay/2026-12-08/
+The frozen paid runner intentionally rejects changed harness code. A future
+paid comparison needs a new experiment contract; the old one is not resumed.

@@ -33,7 +33,7 @@ class ChatRuntimeTest(TestCase):
                    context_dependencies=["current_chapter"],action="execute",answer="",citations=[],unresolved=[],
                    calls=[dict(id="source",tool="read",arguments={"chapter_ids":[1]})])
         if "source" in observed:
-            value.update(action="answer",calls=[],answer=observed["source"]["passages"]["c1p0"]["text"],citations=["c1p0"])
+            value.update(action="answer",calls=[],answer=payload['state']['evidence_memory']['c1p0']['text'],citations=["c1p0"])
         return json.dumps(value,ensure_ascii=False)
 
     def wait(self,job,database):

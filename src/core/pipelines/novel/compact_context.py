@@ -5,6 +5,7 @@ from collections import Counter
 
 from .compact_index import all_refs
 from .qa import terms
+from .reader_context import memory, catalog_projection, source_observation
 
 TEXT_FIELDS=('name','entity','label','summary','action','result','condition','rank','reason','description','value','role')
 
@@ -61,32 +62,10 @@ def rank_records(records,query,names,scope=None):
     return selected
 
 
-def memory(evidence,query,max_chars=12000,priority_refs=()):
-    """Keep raw text across chapters; prioritize claim refs without dropping pages."""
-    query_words=terms(query);groups={};priority=set(priority_refs)
-    for ref,p in evidence.items():groups.setdefault(p['chapter_index'],[]).append((ref,p))
-    for group in groups.values():
-        group.sort(key=lambda item:(item[0] not in priority,-len(query_words&terms(item[1]['text'])),item[0]))
-    selected={};size=0
-    for ref in dict.fromkeys(priority_refs):
-        if ref in evidence and size+len(evidence[ref]['text'])<=max_chars:
-            p=evidence[ref];selected[ref]={'chapter_index':p['chapter_index'],'text':p['text']};size+=len(p['text'])
-    for offset in range(max((len(group) for group in groups.values()),default=0)):
-        for _,group in sorted(groups.items()):
-            if offset<len(group):
-                ref,p=group[offset]
-                if ref not in selected and size+len(p['text'])<=max_chars:
-                    selected[ref]={'chapter_index':p['chapter_index'],'text':p['text']}
-                    size+=len(p['text'])
-    return selected
-
-
 def observation(value):
     """Originals have a separate durable channel; don't resend copies here."""
     if 'passages' in value:
-        return {'passage_ids':value.get('passage_ids',[]),'next_cursor':value.get('next_cursor'),
-                'fully_read':value.get('fully_read',[]),'total_passages':value.get('total_passages'),
-                'note':'正文已进入evidence_memory，其余可按refs再次取回'}
+        return source_observation(value)
     if 'records' in value:
         result={k:v for k,v in value.items() if k!='records' and not k.startswith('_')}
         if not value.get('all_records'):result['records']=[card(record) for record in value['records']]
@@ -100,5 +79,6 @@ def observation(value):
             if len(preview)<len(result['records']):result['omitted_records']=len(result['records'])-len(preview)
             result['records']=preview
         return result
-    if 'arcs' in value:return {**value,'arcs':[r['id'] for r in value['arcs']],'note':'故事线正文持久保存在story_map，未展示记录可按ID展开'}
+    if 'arcs' in value:return {**value,'chapter_page':catalog_projection(value['chapter_page']) if 'chapter_page' in value else {},'arcs':[r['id'] for r in value['arcs']],'note':'故事线正文持久保存在story_map，未展示记录可按ID展开'}
+    if 'chapters' in value and 'total' in value:return catalog_projection(value)
     return {k:v for k,v in value.items() if not k.startswith('_')}

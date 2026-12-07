@@ -14,10 +14,12 @@ import re
 from .batch import completion
 from .model_client import model_identity
 from .reader_tools import ReaderTools, TOOLS, ToolError
+from .reader_context import memory, evidence_coverage, bounded_observations, source_observation
 from .reader_workflows import VERSION, WorkflowStore, canonical, digest, substitute
 from .usage import CURRENT, OUTPUT_CAP, UsageLimitError, UsageMeter
 
 PROMPT = """你是本书的交互阅读助手。根据用户实际需求动态使用工具，没有预设问题类别。
+原文统一保留在state.evidence_memory；evidence_coverage记录已取回范围，未展示不代表原书缺失。目录按next_call/next_offset续页，实际返回量可能小于请求limit。
 姓名、地点、章节仅是检索参数，出现两个人名不代表需要全书关系梳理。
 先明确目标、讨论范围、需要的证据和完成条件，计划可随工具结果修改。
 每次仅输出一个JSON对象，不要代码围栏或思考草稿：
@@ -157,19 +159,15 @@ class Harness:
     def view(self):
         # Keep recent observations plus structured records, but retain the full
         # evidence dictionary on disk for provenance and recipe execution.
-        observations = {}
-        for key,value in reversed(list(self.state["observations"].items())):
-            value={name:item for name,item in value.items() if not name.startswith("_")}
-            candidate = {key:value,**observations}
-            if len(canonical(candidate))>max(3000,self.limits.max_input_chars//2):
-                continue
-            observations = candidate
+        observations=bounded_observations(self.state['observations'],source_observation,max(3000,self.limits.max_input_chars//2))
         return {"goal":self.state["goal"],"plan":self.state["plan"],
                 "coverage":self.state["coverage"],"required_chapter_ids":self.state["required_chapter_ids"],
                 "observations":observations,"available_result_ids":list(self.state["observations"]),
                 "fully_read_chapters":self.state["fully_read"],
                 "keyword_scanned_chapters":self.state.get("scanned",{}),
                 "available_passage_ids":list(self.state["evidence"])[-400:],
+                "evidence_memory":memory(self.state['evidence'],self.question,min(12000,self.limits.max_input_chars//3)),
+                "evidence_coverage":evidence_coverage(self.state),
                 "book_chapters":len(self.tools.rows),"budget":self.meter.summary(),
                 "remaining_model_requests":self.limits.max_calls-self.meter.summary()["api_requests"]}
 

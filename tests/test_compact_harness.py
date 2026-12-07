@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import sqlite3
 import tempfile
+from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -32,6 +33,32 @@ class CompactHarnessTest(TestCase):
             index.put_record(db,'outcome_coverage',1738,'coverage',{'unresolved':['某人身份尚不明确']})
 
     def engine(self):return CompactHarness(self.conn,'',self.root/'jobs','source-and-index','秦宇是什么境界？')
+
+    def test_final_delivery_retains_entire_planning_evidence_window(self):
+        engine=self.engine()
+        engine.state['evidence']={f'c1738p{n}':{'chapter_index':1738,'text':('人物受伤后获救，前后状态需要核对。'*4)+str(n)} for n in range(150)}
+        view=engine.view();packet=engine.final_packet(view)
+        self.assertGreater(sum(len(p['text']) for p in view['evidence_memory'].values()),7000)
+        self.assertEqual(packet['original_evidence'],view['evidence_memory'])
+        self.assertEqual(packet['evidence_coverage']['stored_passages'],150)
+
+    def test_exact_input_count_avoids_premature_final_compression(self):
+        engine=self.engine();engine.limits=replace(engine.limits,max_cost_usd=.08)
+        with patch('src.core.pipelines.novel.compact_harness.count_openai_input',return_value=100) as count,patch.object(engine,'invoke',return_value={'action':'answer'}) as model:
+            engine.decide()
+        count.assert_called_once()
+        self.assertIn('state',json.loads(model.call_args.args[0][1]['content']))
+        self.assertFalse(engine.state.get('budget_final_delivery',False))
+        self.assertEqual(engine.limits.max_cost_usd,.08)
+
+    def test_budget_final_packet_keeps_same_source_and_does_not_raise_cap(self):
+        engine=self.engine();engine.limits=replace(engine.limits,max_cost_usd=.025)
+        before=engine.view()['evidence_memory']
+        with patch('src.core.pipelines.novel.compact_harness.count_openai_input',side_effect=[10000,100]),patch.object(engine,'invoke',return_value={'action':'answer'}) as model:
+            engine.decide()
+        packet=json.loads(model.call_args.args[0][1]['content'])
+        self.assertEqual(packet['original_evidence'],before)
+        self.assertEqual(engine.limits.max_cost_usd,.025)
 
     def test_compact_capsules_allow_one_grounded_decision_without_full_read(self):
         engine=self.engine()
