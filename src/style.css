@@ -25,9 +25,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100dvh; overflow: hidden; }
 .app-shell.reference-open { grid-template-columns: 248px minmax(0, 1fr) 430px; }
 .space-sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); padding: 32px 19px 18px; color: #dce1d9; }
-.brand { color: #f2f2e7; display: flex; align-items: center; gap: 11px; text-decoration: none; font-family: "Instrument Serif", Georgia, serif; font-size: 34px; letter-spacing: -.8px; padding: 0 11px; margin-bottom: 33px; }
-.brand-mark { font-style: italic; font-size: 32px; width: 24px; height: 31px; border: 1px solid #718172; display: grid; place-items: center; line-height: 1; }
-.brand-dot { color: #c9d1a4; }
+.brand { color: #f2f2e7; display: flex; align-items: center; gap: 11px; text-decoration: none; font-family: "Songti SC", STSong, serif; font-size: 30px; letter-spacing: 2px; padding: 0 11px; margin-bottom: 33px; }
+.brand-mark { font-size: 20px; width: 30px; height: 32px; border: 1px solid #718172; border-radius: 3px; display: grid; place-items: center; line-height: 1; letter-spacing: 0; flex-shrink: 0; }
 .new-conversation { background: #3d4b40; border: 1px solid #566252; border-radius: 7px; padding: 13px 12px; display: flex; align-items: center; gap: 9px; font-size: 13px; color: #f0f1e7; text-align: left; }
 .new-conversation > span:first-child { font-size: 20px; line-height: 16px; color: #cad3b3; }
 .shortcut { margin-left: auto; color: #afbaaa; font-size: 17px; }

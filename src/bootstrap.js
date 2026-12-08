@@ -27,7 +27,7 @@ async function start(){
 function auth(mode,message='',resetToken=''){
  document.body.classList.add('account-loading');document.getElementById('account-auth')?.remove();
  const card=el('section');card.id='account-auth';card.className='account-card';
- card.append(el('div','LuminaReader'),el('h1',{login:'与一本书对话',register:'创建阅读账号',forgot:'找回密码',reset:'设置新密码'}[mode]),el('p','私有文档、独立讨论，使用你自己的模型 API。'));
+ card.append(el('div','书间'),el('h1',{login:'与一本书对话',register:'创建阅读账号',forgot:'找回密码',reset:'设置新密码'}[mode]),el('p','私有文档、独立讨论，使用你自己的模型 API。'));
  const form=el('form'),status=el('p',message);status.setAttribute('role','status');status.className='account-status';
  const email=mode!=='reset'?input(form,'邮箱','email','email'):null;if(email){email.required=true;email.autocomplete='email';}
  const password=mode!=='forgot'?input(form,mode==='reset'?'新密码':'密码','password','password'):null;

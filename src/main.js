@@ -351,7 +351,7 @@ class LuminaApp {
             if (response.ok) {
                 const data = await response.json();
                 document.getElementById('chat-model').textContent = (data.reader_version === 'v2' ? 'V2 · ' : 'V1 · ') + data.model;
-                document.title = data.reader_version === 'v2' ? 'Lumina V2 · 小石寨104章试点' : 'LuminaReader · V1';
+                document.title = '书间 · 与一本书对话';
             }
         } catch (error) {
             console.warn('Model status unavailable');
@@ -935,7 +935,7 @@ class LuminaApp {
         message.className = `msg ${role}${result.pending ? ' is-pending' : ''}`;
         const label = document.createElement('div');
         label.className = 'message-label';
-        label.textContent = role === 'user' ? '你 · 提问' : `${result.model || 'Lumina'} · 回答`;
+        label.textContent = role === 'user' ? '你 · 提问' : `${result.model || '书间'} · 回答`;
         const div = document.createElement('div');
         div.className = 'message-content';
         if (role === 'user') {

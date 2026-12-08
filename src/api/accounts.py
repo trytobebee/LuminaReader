@@ -41,7 +41,7 @@ class Mailer:
     def send(self,email,token,kind):
         if not self.ready:raise OSError('邮件服务尚未配置。')
         message=EmailMessage();message['From']=os.environ['LUMINA_SMTP_FROM'];message['To']=email
-        message['Subject']='LuminaReader · '+('验证邮箱' if kind=='verify' else '重置密码')
+        message['Subject']='书间 · '+('验证邮箱' if kind=='verify' else '重置密码')
         message.set_content(f"请仅在你本人发起操作时打开以下链接（1小时内有效）：\n{self.origin}/#{kind}={token}\n如果不是你本人操作，请忽略此邮件。")
         host=os.environ['LUMINA_SMTP_HOST'];port=int(os.getenv('LUMINA_SMTP_PORT','465'))
         context=ssl.create_default_context()
