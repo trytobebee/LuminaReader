@@ -34,6 +34,12 @@ class CompactHarnessTest(TestCase):
 
     def engine(self):return CompactHarness(self.conn,'',self.root/'jobs','source-and-index','秦宇是什么境界？')
 
+    def test_processed_index_does_not_satisfy_unread_required_source(self):
+        engine=self.engine();engine.state['evidence'].pop('c1739p0',None)
+        engine.state['required_chapter_ids']=[1739]
+        with self.assertRaisesRegex(ToolError,'必查章节没有取回原文'):
+            engine.validate_final({'action':'answer','answer':'完整结论','citations':['c1738p0'],'unresolved':[]})
+
     def test_final_delivery_retains_entire_planning_evidence_window(self):
         engine=self.engine()
         engine.state['evidence']={f'c1738p{n}':{'chapter_index':1738,'text':('人物受伤后获救，前后状态需要核对。'*4)+str(n)} for n in range(150)}

@@ -14,9 +14,10 @@ from .reader_workflows import WorkflowStore, canonical
 from .model_client import count_openai_input, model_identity
 from .usage import UsageLimitError
 from .reader_context import evidence_coverage, requested_refs, bounded_observations
+from .reader_gaps import summary as gap_summary
 from dataclasses import replace
 
-VERSION='reader-compact-harness-v2.3'
+VERSION='reader-compact-harness-v2.4'
 
 KNOWLEDGE_TOOLS=[
  {'name':'get_context','description':'读取试点范围、通读覆盖、剧情阶段和遗留疑点。摘要用于定位。','arguments':{'offset':'默认0，阶段分页起点'}},
@@ -58,6 +59,7 @@ get_context的阶段与search_knowledge的摘要是线索。get_evidence/read得
 知识记录标为model_reviewed仍可能有误；发现冲突或语义不成立则读原文并保留疑点。
 state.evidence_memory保留较早读过的原文；available_passage_ids中的其余原文可再用get_evidence取回。观察窗口省略内容不代表书中缺证据，不能据此声称该剧情未覆盖。列为未知前应检查已有状态、关联事件及邻近原文。
 目录页必须沿next_call/next_offset续页，实际页长可能小于请求limit；不要重复请求已展示的同一页。evidence_coverage记录已经取回的章节，最终包没有展示不等于原文缺失。证据选择中的状态词只是原文检索信号，不自动裁定人物死活、身份或时序。
+需要补查的证据可用retrieval_gaps:[{"id":"缺口ID","query":"检索词","chapter_ids":[],"refs":[]}]声明；外层会在固定预算内补读必查章节、续接未完成游标、按检索词定位原文。state.gap_retrieval只描述取证进度，取回原文后仍需理解与核对。
 state.known_facts是已取得账本中的状态。其final_refs已在evidence_memory中时，不得退回早期未知；存在反证须引用并解释。
 正文编号cNpM已对应原稿顺序N，actual_titles给出真实章名。不要将原稿顺序与标题数字混用。
 只问小场景时先用已取齐原文直接回答。范围统计用完整账本枚举与typed_compute，按需要一次合批取证。
@@ -275,6 +277,7 @@ class CompactHarness(Harness):
                'required_chapter_ids':self.state['required_chapter_ids'],'observations':observations,
                'available_result_ids':list(self.state['observations']),'available_passage_ids':list(evidence),
                'evidence_coverage':evidence_coverage(self.state),
+               'gap_retrieval':gap_summary(self),
                'evidence_memory':evidence,'evidence_chapter_ids':sorted({p['chapter_index'] for p in self.state['evidence'].values()}),
                'known_facts':known,'budget':self.meter.summary(),
                'remaining_model_requests':self.limits.max_calls-self.meter.summary()['api_requests'],
@@ -297,6 +300,7 @@ class CompactHarness(Harness):
         return {'question':self.question,'context':self.context,
             'known_facts':[{k:r.get(k) for k in ('id','name','count','rank','final_state','final_refs','rank_refs')} for r in state['known_facts']],
             'original_evidence':state['evidence_memory'],'evidence_coverage':evidence_coverage(self.state),
+            'gap_retrieval':gap_summary(self),
             'story_map':state['story_map'],'computed':[observation(v) for v in self.state['observations'].values() if 'operator' in v],
             'coverage_plan':self.state.get('coverage_plan',{}),
             'remaining_budget_usd':self.limits.max_cost_usd-self.settled_cost-sum(self.reservations)}
@@ -426,6 +430,8 @@ class CompactHarness(Harness):
             if record.get('final_state') in {'alive','confirmed_dead','historical_dead'} and claim.get('final_state')=='unknown' and any(ref in self.state['evidence'] for ref in proof):
                 raise ToolError('已确认的状态不能退回未知：'+record.get('name','')+'，请核对'+ '、'.join(proof))
         required=set(self.state['required_chapter_ids'])
+        if required-{p['chapter_index'] for p in self.state['evidence'].values()} and not decision.get('unresolved'):
+            raise ToolError('仍有必查章节没有取回原文，不能以预处理完成代替本题取证')
         if not required<=set(self.tools.manifest['processed_chapters']) and not decision.get('unresolved'):
             raise ToolError('问题范围存在未处理章节；需深读或明确部分回答')
         if 'complete_census' in decision.get('evidence_requirements',[]):

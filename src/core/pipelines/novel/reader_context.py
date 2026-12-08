@@ -67,7 +67,7 @@ def memory(evidence,query,max_chars=12000,priority_refs=(),*,claim_refs=(),focus
 
 
 def requested_refs(state):
-    refs=[]
+    refs=list(state.get('gap_focus_refs',[]))
     for step in reversed(state.get('recipe_steps',[])):
         if step.get('tool') not in {'get_evidence','extract'} or step['id'].startswith('boot_'):continue
         args=step.get('arguments',{})

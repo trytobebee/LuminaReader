@@ -299,3 +299,46 @@ Private report and context packets:
 data/offline-harness-replay/2026-12-08/
 The frozen paid runner intentionally rejects changed harness code. A future
 paid comparison needs a new experiment contract; the old one is not resumed.
+
+Automatic evidence-gap acquisition, 2026-12-08
+--------------------------------------------
+The frozen legacy census made four incomplete scans, repeatedly changing the
+start chapter instead of continuing next_cursor. Chapters 1835 and 1836 were
+already declared required, but validation checked preprocessing coverage,
+not whether this question retrieved their source. Request five switched to a
+final-only packet under the conservative byte-based budget estimate; the final
+known cost was USD0.269820, below the USD0.50 cap. There was no deterministic
+step converting these known acquisition gaps into more local retrieval.
+
+reader-compact-harness-v2.4 / reader-tools-v1.2 now checks these gaps before
+planning and before delivering an answer. It reads required chapters without
+source, resumes exact unfinished read/scan requests using their saved cursor,
+and accepts retrieval_gaps containing queries, chapter IDs or paragraph refs.
+An explicit query tries the index, then original-text search when the index
+has no match. Named acquisition gaps in older unresolved text can propose
+lower-priority lookup hints; scope caveats do not expand the question's range.
+Source acquisition does not classify deaths, ranks, historical time or counts.
+
+Each question allows at most six automatic local actions and 24,000 new source
+characters, within the existing overall source/step caps. Cursors must advance;
+identical failed attempts are not retried. Scope violations, zero hits and
+remaining gaps stay explicit. The budget-limited final packet is built after
+local acquisition. A candidate answer that preceded new evidence must be
+reviewed again within its existing model cap. If no model call remains, the
+job saves the evidence and stops instead of delivering the stale answer.
+A checkpoint flag preserves this rule if acquisition is interrupted.
+
+Offline replay of all ten frozen terminal states uses the real local book and
+the saved decisions, required chapters and cursors. The legacy census performs
+six local actions, adds 273 paragraphs / 14,221 source characters, and retrieves
+both previously absent final-death passages. All 11 existing census probes are
+now retrieved and visible. A separate replay removing required-chapter and
+final-gap hints still finds both deaths by continuing the saved scan cursor.
+No probe reference is passed to the acquisition controller; references are
+only checked afterward. Raw source is not a new answer or a new accuracy score.
+
+Reproduce without any network or model access:
+.venv/bin/python scripts/replay_gap_retrieval.py
+Private report, source packets, new checkpoints and attempt traces:
+data/offline-gap-retrieval/2026-12-08/
+All 80 original experiment files retain their hashes. New API expense is zero.

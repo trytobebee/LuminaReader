@@ -14,12 +14,14 @@ import re
 from .batch import completion
 from .model_client import model_identity
 from .reader_tools import ReaderTools, TOOLS, ToolError
-from .reader_context import memory, evidence_coverage, bounded_observations, source_observation
+from .reader_context import memory, evidence_coverage, bounded_observations, source_observation, requested_refs
+from .reader_gaps import acquire as acquire_gaps,summary as gap_summary
 from .reader_workflows import VERSION, WorkflowStore, canonical, digest, substitute
 from .usage import CURRENT, OUTPUT_CAP, UsageLimitError, UsageMeter
 
 PROMPT = """你是本书的交互阅读助手。根据用户实际需求动态使用工具，没有预设问题类别。
 原文统一保留在state.evidence_memory；evidence_coverage记录已取回范围，未展示不代表原书缺失。目录按next_call/next_offset续页，实际返回量可能小于请求limit。
+证据缺口可在retrieval_gaps中给出query、chapter_ids或refs。系统会在预算内自动续读未完成的分页和必查原文；补检结果只是原文，仍须由你理解，不自动裁定结局或完整总数。
 姓名、地点、章节仅是检索参数，出现两个人名不代表需要全书关系梳理。
 先明确目标、讨论范围、需要的证据和完成条件，计划可随工具结果修改。
 每次仅输出一个JSON对象，不要代码围栏或思考草稿：
@@ -72,6 +74,9 @@ class Limits:
     max_input_chars: int = 60000
     max_output_tokens: int = 5000
     max_cost_usd: float = 0.50
+    max_gap_steps: int = 6
+    max_gap_source_chars: int = 24000
+    max_gap_page_chars: int = 6000
 
     @classmethod
     def configured(cls):
@@ -166,8 +171,9 @@ class Harness:
                 "fully_read_chapters":self.state["fully_read"],
                 "keyword_scanned_chapters":self.state.get("scanned",{}),
                 "available_passage_ids":list(self.state["evidence"])[-400:],
-                "evidence_memory":memory(self.state['evidence'],self.question,min(12000,self.limits.max_input_chars//3)),
+                "evidence_memory":memory(self.state['evidence'],self.question,min(12000,self.limits.max_input_chars//3),focus_refs=requested_refs(self.state)),
                 "evidence_coverage":evidence_coverage(self.state),
+                "gap_retrieval":gap_summary(self),
                 "book_chapters":len(self.tools.rows),"budget":self.meter.summary(),
                 "remaining_model_requests":self.limits.max_calls-self.meter.summary()["api_requests"]}
 
@@ -294,6 +300,9 @@ class Harness:
             return []
         target = self.state["coverage"]
         required = set(self.state["required_chapter_ids"])
+        acquired={p['chapter_index'] for p in self.state['evidence'].values()}
+        if required-acquired and not decision.get('unresolved'):
+            raise ToolError('仍有必查章节没有取回原文，不能以索引存在代替本题取证')
         if target=="whole_book":
             required = set(self.tools.rows)
         elif target=="range" and "scope" in (self.state.get("context_dependencies") or []) and isinstance(self.context["scope"],dict):
@@ -341,7 +350,10 @@ class Harness:
                 "usage":self.meter.summary(),"_extraction_cache_keys":self.state.get("extraction_cache_keys",[]),
                 "harness":{"version":VERSION,"mode":self.state["mode"],
                 "workflow_id":self.state["workflow_id"],"learned_workflow":learned,"steps":self.state["steps"],
-                "goal":self.state["goal"],"plan":self.state["plan"],"outcome":("partial" if unresolved else "answered") if refs else "clarification"}}
+                "goal":self.state["goal"],"plan":self.state["plan"],"gap_retrieval":gap_summary(self),"outcome":("partial" if unresolved else "answered") if refs else "clarification"}}
+
+    def fill_evidence_gaps(self,decision=None,final=False):
+        return acquire_gaps(self,decision,final)
 
     def run(self):
         token = CURRENT.set(self.meter)
@@ -368,8 +380,12 @@ class Harness:
                         if self.state["mode"]=="workflow":
                             self.state["mode"]="workflow_fallback"
                     self.save()
+                if self.state.get('gap_recheck_required'):
+                    self.state['pending_final']=None
                 decision = self.state["pending_final"]
                 if decision is None:
+                    self.fill_evidence_gaps()
+                    self.state['gap_recheck_required']=False
                     if self.state["decisions"]>=self.limits.max_decisions:
                         raise UsageLimitError("本轮动态决策次数达到上限")
                     self.state["decisions"]+=1
@@ -405,6 +421,15 @@ class Harness:
                         raise ToolError("required_chapter_ids无效")
                     self.state["required_chapter_ids"]=sorted(set(self.state["required_chapter_ids"])|set(required))
                     if decision.get("action") in {"answer","clarify"}:
+                        if decision['action']=='answer':
+                            backfill=self.fill_evidence_gaps(decision,final=True)
+                            if backfill['added_passages']:
+                                self.state['pending_final']=None;self.save()
+                                if self.meter.summary()['api_requests']>=self.limits.max_calls:
+                                    raise UsageLimitError('补检已取回新原文，但模型调用已达上限；尚未重新核对答案')
+                                continue
+                            if backfill['unread_required_chapters'] or any(r['origin']=='model_explicit' for r in backfill['pending_requests']):
+                                decision={**decision,'unresolved':list(decision.get('unresolved',[]))+['自动补检仍有未完成的必查原文或检索请求，不能据此声称完整覆盖。']}
                         return self.finish(decision)
                     calls=decision.get("calls")
                     if decision.get("action")!="execute" or not isinstance(calls,list) or not 1<=len(calls)<=4:
@@ -421,7 +446,7 @@ class Harness:
             return {"model":model_identity()[1],"response":str(error)+"。已保存本轮检索和原文证据，尚未形成完整答案。",
                     "timeline":[],"scope":self.context["scope"],"usage":self.meter.summary(),
                     "harness":{"version":VERSION,"mode":self.state["mode"],"workflow_id":self.state["workflow_id"],
-                               "steps":self.state["steps"],"outcome":"budget_exhausted","plan":self.state["plan"]}}
+                               "steps":self.state["steps"],"outcome":"budget_exhausted","plan":self.state["plan"],"gap_retrieval":gap_summary(self)}}
         finally:
             self.save()
             CURRENT.reset(token)

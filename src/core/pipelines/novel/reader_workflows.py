@@ -11,7 +11,7 @@ import re
 import sqlite3
 import unicodedata
 
-VERSION = "reader-tools-v1.1"
+VERSION = "reader-tools-v1.2"
 
 
 def canonical(value):
