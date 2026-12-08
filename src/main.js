@@ -343,8 +343,8 @@ class LuminaApp {
             const response = await this.request(`/model`);
             if (response.ok) {
                 const data = await response.json();
-                document.getElementById('chat-model').textContent = (data.reader_version === 'v2' ? 'V2 · ' : '') + data.model;
-                if (data.reader_version === 'v2') document.title = 'Lumina V2 · 小石寨104章试点';
+                document.getElementById('chat-model').textContent = (data.reader_version === 'v2' ? 'V2 · ' : 'V1 · ') + data.model;
+                document.title = data.reader_version === 'v2' ? 'Lumina V2 · 小石寨104章试点' : 'LuminaReader · V1';
             }
         } catch (error) {
             console.warn('Model status unavailable');

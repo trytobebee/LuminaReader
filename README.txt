@@ -11,6 +11,17 @@ private contents of data/ or browser-local discussion history.
 
 Run the current version
 -----------------------
+The main local deployment is V1 with the full existing book and the latest
+shared evidence-retention, pagination and automatic gap-acquisition fixes.
+Open http://127.0.0.1:5173/ (API: 5001). V2 remains an archived pilot; no further
+comparisons are scheduled or automatically run.
+
+With dependencies and private model configuration already present:
+.venv/bin/python scripts/start_v1.py
+This starts detached local API/frontend processes, writes their logs and PIDs
+under ignored data/runtime/v1/, and performs read-only health checks. It does
+not submit questions, regenerate answers or perform paid preprocessing.
+
 Verified runtime: Python 3.12; Node.js with npm.
 
 1. python3 -m venv .venv
