@@ -56,14 +56,16 @@ class LuminaApp {
     }
 
     request(path, options = {}) {
-        const url = new URL(API_BASE + path);
+        const url = new URL(API_BASE + path,window.location.origin);
         url.searchParams.set('document_id', this.currentDocumentId);
-        return fetch(url, options);
+        const headers=new Headers(options.headers||{});
+        if(window.LUMINA_ACCOUNT?.csrf)headers.set('X-CSRF-Token',window.LUMINA_ACCOUNT.csrf);
+        return fetch(url, {...options,headers}).then(response=>{if(response.status===401&&window.LUMINA_ACCOUNT)location.reload();return response;});
     }
 
     restoreWorkspace() {
         try {
-            const saved = JSON.parse(localStorage.getItem('lumina-workspace-v2') || 'null');
+            const saved = window.LUMINA_ACCOUNT ? window.LUMINA_ACCOUNT.workspace : JSON.parse(localStorage.getItem('lumina-workspace-v2') || 'null');
             if (saved) {
                 this.sessions = Array.isArray(saved.sessions) ? saved.sessions : [];
                 this.currentDocumentId = saved.documentId || 'default';
@@ -76,11 +78,16 @@ class LuminaApp {
 
     persistWorkspace() {
         try {
-            localStorage.setItem('lumina-workspace-v2', JSON.stringify({
+            const saved={
                 documentId: this.currentDocumentId,
                 sessionId: this.currentSession?.id,
                 sessions: this.sessions.slice(0, 16),
-            }));
+            };
+            if(window.LUMINA_ACCOUNT){
+                clearTimeout(this.workspaceTimer);
+                this.workspaceTimer=setTimeout(()=>this.request('/workspace',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(saved)})
+                    .then(r=>{if(!r.ok)this.notify('讨论保存失败，请确认登录状态。');}).catch(()=>this.notify('讨论暂未同步，请检查网络。')),250);
+            }else localStorage.setItem('lumina-workspace-v2',JSON.stringify(saved));
         } catch (error) {
             this.notify('本地存储空间不足，这段讨论暂未保存');
         }

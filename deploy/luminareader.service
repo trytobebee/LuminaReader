@@ -1,0 +1,26 @@
+[Unit]
+Description=LuminaReader public service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=luminareader
+Group=luminareader
+WorkingDirectory=/opt/luminareader/app
+EnvironmentFile=/etc/luminareader/service.env
+Environment=OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 NUMEXPR_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
+ExecStart=/opt/luminareader/venv/bin/gunicorn --workers 1 --threads 8 --bind 127.0.0.1:5017 --timeout 240 --access-logfile - src.api.app:app
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/luminareader
+MemoryMax=900M
+CPUQuota=100%
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

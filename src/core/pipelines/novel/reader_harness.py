@@ -151,6 +151,12 @@ class Harness:
         # UTF-8 bytes plus framing allowance conservatively bound text tokens.
         # Unknown self-hosted prices remain unpriced, bounded by request/output caps.
         self.next_reservation=((len(canonical(messages).encode())+2048)*2.5+self.limits.max_output_tokens*10)/1000000 if model_identity()[1].startswith("gpt-6.1-sol") else 0.0
+        from .configured_client import ACTIVE_CLIENT
+        client=ACTIVE_CLIENT.get()
+        if client and not client.pricing:self.next_reservation=0.0
+        if client and client.pricing:
+            rates=client.pricing
+            self.next_reservation=((len(canonical(messages).encode())+2048)*max(rates['input'],rates['cached'],rates['cache_write'])+self.limits.max_output_tokens*rates['output'])/1e6
         cap = OUTPUT_CAP.set(self.limits.max_output_tokens)
         try:
             # JSON mode avoids the local service's strict-schema whitespace loop;

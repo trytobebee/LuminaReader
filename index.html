@@ -58,7 +58,7 @@
             <p id="spend-detail-warning" class="spend-detail-warning" hidden></p>
             <ul id="spend-recent" class="spend-recent" aria-label="最近入账"></ul>
             <p class="spend-detail-note">费用按已返回的 API 用量及单价折算，以服务商账单为准。正在生成时显示活动动画，用量回传后数字结算；本地答案缓存不新增费用。推理已包含在输出 Token 中。</p>
-            <p class="spend-detail-note">已补入可追溯的历史问答。更早未保存用量的调用、通读预处理及独立模型测试不含在内，未计价用量不会按零费用冒充完整账单。</p>
+            <p class="spend-detail-note">计量记录属于当前阅读空间。未返回或未计价的用量会单独说明。</p>
         </div>
 
         <main class="conversation-workspace">
@@ -72,19 +72,19 @@
                         <div class="welcome-eyebrow"><span class="welcome-line"></span> 与一本书对话</div>
                         <h1>好的故事，<br>值得<span>再聊一聊。</span></h1>
                         <p class="welcome-description">从一个人物、一段情节，聊到故事背后的更多可能。</p>
-                        <div class="welcome-book"><span class="book-spine"></span><span id="welcome-book-title">超品相师</span><span class="welcome-book-divider">·</span><span id="welcome-book-meta">正在载入文档</span></div>
+                        <div class="welcome-book"><span class="book-spine"></span><span id="welcome-book-title">未载入文档</span><span class="welcome-book-divider">·</span><span id="welcome-book-meta">正在载入文档</span></div>
                         <div id="suggestions" class="suggestion-grid">
-                            <button class="suggestion" data-prompt="欧阳明和秦宇的关系经历了哪些变化？请按章节梳理。"><span class="suggestion-label">人物与关系 <span>↗</span></span><strong>两个宿敌，如何走向合作？</strong><p>回顾欧阳明与秦宇的关系变化</p></button>
-                            <button class="suggestion" data-prompt="请回顾小石寨村的完整情节，从秦宇初到村庄到大战后离开去京城，按章节整理关键转折。"><span class="suggestion-label">情节回顾 <span>↗</span></span><strong>把一段故事，重新串起来。</strong><p>梳理小石寨村的关键转折</p></button>
-                            <button class="suggestion" data-prompt="小石寨村这段剧情中，有多少位宗师或传奇宗师殒命？请检索原文，逐人核对。"><span class="suggestion-label">寻找依据 <span>↗</span></span><strong>记忆中的细节，原文怎么说？</strong><p>核对小石寨村的宗师伤亡</p></button>
-                            <button class="suggestion" data-prompt="结合原文，你如何理解秦宇与欧阳明从敌对到合作的转变？请区分原文事实和你的解读。"><span class="suggestion-label">一起聊书 <span>↗</span></span><strong>同一段故事，也有不同读法。</strong><p>聊聊人物的选择与动机</p></button>
+                            <button class="suggestion" data-prompt="请梳理文档中的主要人物及其关系，给出对应章节。"><span class="suggestion-label">人物与关系 <span>↗</span></span><strong>人物之间，有哪些联系？</strong><p>结合章节理解关系变化</p></button>
+                            <button class="suggestion" data-prompt="请按章节梳理文档的主要内容和关键转折。"><span class="suggestion-label">内容回顾 <span>↗</span></span><strong>把内容，重新串起来。</strong><p>梳理章节脉络与关键转折</p></button>
+                            <button class="suggestion" data-prompt="请结合原文核对文档中的重要事实，并给出章节出处。"><span class="suggestion-label">寻找依据 <span>↗</span></span><strong>记忆中的细节，原文怎么说？</strong><p>找到依据，再作判断</p></button>
+                            <button class="suggestion" data-prompt="请结合原文讨论主要人物的选择或作者的主要观点，区分事实和解读。"><span class="suggestion-label">一起讨论 <span>↗</span></span><strong>同一份内容，也有不同读法。</strong><p>聊聊选择、动机与观点</p></button>
                         </div>
                     </div>
                 </div>
                 <div class="composer-wrap">
                     <div class="chat-input">
                         <textarea id="chat-msg-input" rows="2" disabled aria-label="输入问题" placeholder="关于这本书，你想聊些什么？"></textarea>
-                        <div class="composer-toolbar"><span class="composer-source"><span class="online-dot"></span><span id="composer-book-title">超品相师</span></span><button id="send-chat" type="button" disabled aria-label="发送问题">↑</button></div>
+                        <div class="composer-toolbar"><span class="composer-source"><span class="online-dot"></span><span id="composer-book-title">未载入文档</span></span><button id="send-chat" type="button" disabled aria-label="发送问题">↑</button></div>
                     </div>
                     <div class="composer-caption"><span>结合章节与原文，陪你读得更深入</span><span><span id="chat-model"></span><span class="keyboard-hint">Enter 发送</span></span></div>
                 </div>
@@ -143,6 +143,6 @@
         <button id="submit-entity" class="primary-button">保存</button>
     </dialog>
     <div id="toast" class="toast" role="status" hidden></div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/bootstrap.js"></script>
 </body>
 </html>

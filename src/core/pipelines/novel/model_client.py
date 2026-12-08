@@ -35,6 +35,9 @@ REASONING = os.getenv("LUMINA_REASONING_EFFORT", "medium")
 
 
 def model_identity():
+    from .configured_client import ACTIVE_CLIENT
+    configured=ACTIVE_CLIENT.get()
+    if configured:return [configured.provider,configured.model,configured.reasoning or 'default','profile:'+configured.revision]
     return [PROVIDER, MODEL, REASONING if PROVIDER == "openai" else "no-thinking"]
 
 

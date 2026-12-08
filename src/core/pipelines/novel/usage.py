@@ -74,7 +74,11 @@ class UsageMeter:
             result["cached_input_tokens"] += cached
             result["cache_write_input_tokens"] += writes
             result["reasoning_tokens"] += output_details.get("reasoning_tokens", 0)
-            if model.startswith("gpt-6.1-sol") and tier in {"default", "standard", "auto", "flex", "fast", "ultrafast"}:
+            custom=usage.get('_lumina_pricing')
+            if custom:
+                cost=(max(0,inputs-cached-writes)*custom['input']+cached*custom['cached']+writes*custom['cache_write']+outputs*custom['output'])/1e6
+                result['estimated_cost_usd']+=cost
+            elif not usage.get('_lumina_unpriced') and model.startswith("gpt-6.1-sol") and tier in {"default", "standard", "auto", "flex", "fast", "ultrafast"}:
                 multiplier = {"flex": 0.5, "fast": 2, "ultrafast": 6}.get(tier, 1)
                 long_input, long_output = (2, 1.5) if inputs > 272000 else (1, 1)
                 cost = ((max(0, inputs - cached - writes) * 2 + cached * 0.10 + writes * 2.50) *

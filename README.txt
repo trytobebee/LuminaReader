@@ -9,6 +9,17 @@ databases, conversation caches, usage ledgers, API credentials and generated
 build output are intentionally excluded. A Git checkout does not restore the
 private contents of data/ or browser-local discussion history.
 
+Public multi-user service
+-------------------------
+https://reader.owenw.me is deployed independently on 39.105.35.222 with Nginx,
+HTTPS and an unprivileged systemd/Gunicorn service. It uses email-verified
+accounts, private user uploads, server-saved discussions and encrypted per-user
+model API configuration. OpenAI Responses and Chat Completions adapters cover
+OpenAI, Qwen, DeepSeek and administratively approved compatibility endpoints.
+The private local novel and local model credentials are not published.
+SMTP must be configured before registration opens. See deploy/README.txt for
+the restricted configuration file, resource limits, isolation and update steps.
+
 Run the current version
 -----------------------
 The main local deployment is V1 with the full existing book and the latest

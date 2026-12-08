@@ -9,6 +9,7 @@ import re
 import sqlite3
 from threading import Lock
 from uuid import uuid4
+from .configured_client import ACTIVE_CLIENT,run_with_client
 
 from .model_client import model_identity
 from .reader_harness import Harness, Limits, write_json
@@ -16,7 +17,8 @@ from .reader_workflows import VERSION, WorkflowStore, digest
 from .usage import cached_result
 from .spending import Spending
 
-POOL = ThreadPoolExecutor(max_workers=1)
+import os
+POOL = ThreadPoolExecutor(max_workers=max(1,min(2,int(os.getenv('LUMINA_CHAT_WORKERS','1')))))
 LOCK = Lock()
 JOBS = {}
 REVISIONS = {}
@@ -63,11 +65,21 @@ def start(database,endpoint,question,history=None,chapter=None,scope=None):
         if meta.get("outcome")=="answered" and recipe not in disabled:
             return cached_result(result)
     with LOCK:
+        if len(JOBS)>200:
+            for stored in list(JOBS):
+                if JOBS[stored].get('status')!='running':JOBS.pop(stored)
+                if len(JOBS)<=200:break
         previous = JOBS.get((str(target),key))
         if previous and previous["status"]=="running":
             return dict(previous)
+        if os.getenv('LUMINA_PUBLIC_SERVICE')=='1':
+            from .spending import root_for
+            tenant=str(root_for(database))+'/'
+            running=[where for (where,_),value in JOBS.items() if value.get('status')=='running']
+            if any(where.startswith(tenant) for where in running):raise RuntimeError('你已有一个问答正在处理，请等待完成。')
+            if len(running)>=16:raise RuntimeError('服务繁忙，请稍后重试。')
         JOBS[(str(target),key)]={"job_id":key,"status":"running","phase":"planning","checked":0,"total":0}
-        POOL.submit(work,key,database,endpoint,book_revision,question,history,chapter,scope)
+        POOL.submit(run_with_client,ACTIVE_CLIENT.get(),work,key,database,endpoint,book_revision,question,history,chapter,scope)
         return dict(JOBS[(str(target),key)])
 
 

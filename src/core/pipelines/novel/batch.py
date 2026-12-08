@@ -108,6 +108,9 @@ class CompletionLengthError(ValueError):
 
 
 def completion(base, messages, tokens, structured=False, response_format=None):
+    from .configured_client import ACTIVE_CLIENT,invoke
+    configured=ACTIVE_CLIENT.get()
+    if configured:return invoke(configured,messages,tokens,response_format,CompletionLengthError)
     if PROVIDER == "openai":
         return openai_completion(
             messages, tokens, CHAPTER_FORMAT if structured else response_format, CompletionLengthError

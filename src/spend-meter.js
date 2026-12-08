@@ -12,7 +12,7 @@ export class SpendMeter {
         this.active = false;
         this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
         try {
-            const saved = JSON.parse(localStorage.getItem('lumina-spend-display-v1') || 'null');
+            const saved = window.LUMINA_ACCOUNT ? null : JSON.parse(localStorage.getItem('lumina-spend-display-v1') || 'null');
             if (saved && Number.isFinite(saved.cost) && Number.isFinite(saved.tokens)) {
                 this.hasSaved = true;
                 this.renderNumbers(saved.cost, saved.tokens);
@@ -70,7 +70,7 @@ export class SpendMeter {
             this.lastEvent = data.last_event_id || 0;
             this.animateTo(data.known_cost_usd || 0, data.total_tokens || 0, this.initialized);
             try {
-                localStorage.setItem('lumina-spend-display-v1', JSON.stringify({cost:data.known_cost_usd || 0,tokens:data.total_tokens || 0}));
+                if(!window.LUMINA_ACCOUNT)localStorage.setItem('lumina-spend-display-v1', JSON.stringify({cost:data.known_cost_usd || 0,tokens:data.total_tokens || 0}));
             } catch { /* Local display caching is optional. */ }
             this.initialized = true;
             if (fresh.length) this.settle(fresh);

@@ -4,7 +4,7 @@ import sys
 # 允许直接从根目录启动，自动识别 src 包
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, g, abort
 from src.api import documents
 from flask_cors import CORS
 import sqlite3
@@ -24,18 +24,22 @@ if READER_VERSION == "v2":
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024
-CORS(app)
+if os.getenv('LUMINA_PUBLIC_SERVICE')!='1':CORS(app)
 
 DB_PATH = os.getenv("LUMINA_DB_PATH", os.path.join(app.root_path, "../../data/knowledge_base.db"))
 MODEL_BASE = os.getenv("LUMINA_MODEL_BASE")
+
+def default_database():
+    return getattr(g,'tenant_database',DB_PATH)
 
 def active_database():
     payload = request.get_json(silent=True) or {}
     document_id = request.args.get("document_id") or payload.get("document_id", "default")
     try:
-        return documents.resolve_database(DB_PATH, document_id)
+        database=documents.resolve_database(default_database(), document_id)
+        if not Path(database).is_file():abort(404,description='请先载入文档。')
+        return database
     except ValueError:
-        from flask import abort
         abort(404, description="文档不存在")
 
 
@@ -54,7 +58,7 @@ def compact_chapter_payloads(database):
 
 @app.get("/api/documents")
 def document_library():
-    result=documents.list_documents(DB_PATH)
+    result=documents.list_documents(default_database())
     if READER_VERSION=='v2':
         for doc in result:
             if doc['id']=='default':
@@ -69,7 +73,13 @@ def load_document():
     if not file or not file.filename:
         return jsonify({"error": "请选择文档"}), 400
     try:
-        return jsonify(documents.import_document(DB_PATH, file.filename, file.read())), 201
+        if app.config.get('PUBLIC_SERVICE'):
+            import shutil
+            app.extensions['accounts'].limit('upload',g.user['id'],10,3600)
+            root=documents.library_root(default_database())
+            if len(list(root.glob('*/book.db')))>=10:raise ValueError('每个账号最多保存10份文档。')
+            if sum(p.stat().st_size for p in root.glob('*/book.db'))>200*1024*1024 or shutil.disk_usage(root.parent).free<1024**3:raise ValueError('文档存储空间不足。')
+        return jsonify(documents.import_document(default_database(), file.filename, file.read())), 201
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
@@ -81,6 +91,10 @@ def document_too_large(error):
 
 @app.get("/api/model")
 def active_model():
+    if app.config.get('PUBLIC_SERVICE'):
+        from src.core.pipelines.novel.configured_client import ACTIVE_CLIENT
+        client=ACTIVE_CLIENT.get()
+        return jsonify({'model':client.model or '请配置API','provider':client.provider,'configured':bool(client.api_key),'harness':VERSION,'reader_version':'v1'})
     return jsonify({"model": MODEL, "provider": PROVIDER, "harness": VERSION,"reader_version":READER_VERSION})
 
 
@@ -123,7 +137,7 @@ def index_ablation_data():
 
 @app.get("/api/usage")
 def cumulative_usage():
-    response = jsonify(Spending(DB_PATH).snapshot())
+    response = jsonify(Spending(default_database()).snapshot())
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -256,6 +270,9 @@ def chat():
     message = payload.get("message")
     if not isinstance(message, str) or not message.strip():
         return jsonify({"response": "请输入问题。"}), 400
+    if app.config.get('PUBLIC_SERVICE'):
+        from src.core.pipelines.novel.configured_client import ACTIVE_CLIENT
+        if not ACTIVE_CLIENT.get().api_key:return jsonify({'response':'请先在账号设置中配置自己的模型API。'}),409
     if READER_VERSION == 'v2':
         path=index_path(active_database())
         if not path.exists():return jsonify({'response':'V2预处理尚未完成，请查看试点进度。'}),503
@@ -263,7 +280,7 @@ def chat():
             row=conn.execute("SELECT value FROM meta WHERE key='manifest'").fetchone()
         if not row or json.loads(row[0]).get('status')!='published' or json.loads(row[0]).get('global_map_status')!='published':
             return jsonify({'response':'V2正在通读预处理，发布后开放问答。'}),503
-    if not MODEL_BASE and PROVIDER != "openai":
+    if not app.config.get('PUBLIC_SERVICE') and not MODEL_BASE and PROVIDER != "openai":
         return jsonify({"response": "尚未配置问答模型。"}), 503
     turns = payload.get("history")
     turns = turns if isinstance(turns, list) else []
@@ -282,7 +299,8 @@ def chat():
         budget=payload['max_cost_usd']
         if type(budget) not in (int,float) or not 0<budget<=.5:return jsonify({'response':'单题预算须大于0且不超过0.50美元。'}),400
         options['max_cost_usd']=budget
-    result = chat_runtime.start(active_database(), MODEL_BASE or "", message.strip()[:2000], history, chapter, scope,**options)
+    try:result = chat_runtime.start(active_database(), MODEL_BASE or "", message.strip()[:2000], history, chapter, scope,**options)
+    except RuntimeError as error:return jsonify({'error':str(error)}),429
     return jsonify(result), 202 if result["status"] == "running" else 200
 
 @app.get("/api/chat/jobs/<job_id>")
@@ -312,6 +330,9 @@ def harness_workflows():
 
 # 7. [已停用] 实时分析接口已转向后台同步引擎以优化成本与稳定性
 # 如需分析新章节，请手动运行: python3 src/core/pipelines/sequential/sequential_engine.py
+
+from src.api.cloud import install as install_cloud
+install_cloud(app)
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1',port=int(os.getenv('LUMINA_API_PORT','5001')))

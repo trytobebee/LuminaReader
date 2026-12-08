@@ -1,3 +1,3 @@
-export default {
-    build: { rollupOptions: { input: { reader: 'index.html', comparison: 'comparison.html', ablation: 'ablation.html' } } },
-};
+export default ({mode})=>({
+    build:{rollupOptions:{input:mode==='cloud'?{reader:'index.html'}:{reader:'index.html',comparison:'comparison.html',ablation:'ablation.html'}}},
+});
