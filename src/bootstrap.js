@@ -21,7 +21,8 @@ async function start(){
   if(reset)return auth('reset','',reset);
   if(!session.user)return auth('login');
   window.LUMINA_ACCOUNT={...session,workspace:await api('/workspace')};document.body.classList.remove('account-loading');
-  await import('./main.js');toolbar();
+  mountAccountControl();
+  await import('./main.js');
  }catch(e){if(!loading.isConnected)document.body.append(loading);loading.textContent='暂时无法连接服务：'+e.message;const b=el('button','重试');b.onclick=()=>location.reload();loading.append(b);}
 }
 function auth(mode,message='',resetToken=''){
@@ -43,11 +44,86 @@ function auth(mode,message='',resetToken=''){
  const resend=el('button','重新发送验证邮件');resend.className='account-link';resend.onclick=async()=>{try{const v=await api('/auth/resend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email?.value})});status.textContent=v.message;}catch(e){status.textContent=e.message;}};card.append(resend);
  document.body.append(card);
 }
-function toolbar(){
- const nav=document.querySelector('.space-nav'),settings=el('button','⚙ 模型与账号'),out=el('button','退出登录');settings.className=out.className='nav-item';
- settings.onclick=profile;out.onclick=async()=>{await api('/auth/logout',{method:'POST'});location.reload();};nav.append(settings,out);
+function mountAccountControl() {
+  const email = session.user.email;
+  const control = el('div');
+  control.className = 'account-control';
+
+  const button = el('button');
+  button.type = 'button';
+  button.className = 'account-trigger';
+  button.setAttribute('aria-label', `账号：${email}`);
+  button.setAttribute('aria-controls', 'account-panel');
+  button.setAttribute('aria-expanded', 'false');
+
+  const initial = el('span', Array.from(email)[0].toUpperCase());
+  initial.className = 'account-initial';
+  initial.setAttribute('aria-hidden', 'true');
+  const emailLabel = el('span', email);
+  emailLabel.className = 'account-trigger-email';
+  button.append(initial, emailLabel);
+
+  const panel = el('section');
+  panel.id = 'account-panel';
+  panel.className = 'account-panel';
+  panel.setAttribute('aria-label', '当前账号');
+  panel.hidden = true;
+
+  const identity = el('div');
+  identity.className = 'account-identity';
+  identity.append(el('span', '当前登录邮箱'), el('strong', email));
+
+  const settings = el('button', '模型与 API 设置');
+  const logout = el('button', '退出登录');
+  settings.type = logout.type = 'button';
+  logout.className = 'account-logout';
+  const status = el('p');
+  status.className = 'account-panel-status';
+  status.setAttribute('role', 'status');
+  panel.append(identity, settings, logout, status);
+  control.append(button, panel);
+  document.querySelector('.header-actions').append(control);
+
+  function setOpen(open) {
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) status.textContent = '';
+  }
+  button.addEventListener('click', () => setOpen(panel.hidden));
+  document.addEventListener('click', event => {
+    if (!control.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      setOpen(false);
+      button.focus();
+    }
+  });
+  settings.addEventListener('click', async () => {
+    settings.disabled = true;
+    status.textContent = '';
+    try {
+      await profile(() => button.focus());
+      setOpen(false);
+    } catch (error) {
+      status.textContent = `无法打开模型设置：${error.message}`;
+    } finally {
+      settings.disabled = false;
+    }
+  });
+  logout.addEventListener('click', async () => {
+    logout.disabled = true;
+    status.textContent = '';
+    try {
+      await api('/auth/logout', {method: 'POST'});
+      location.reload();
+    } catch (error) {
+      status.textContent = `退出登录失败：${error.message}`;
+      logout.disabled = false;
+    }
+  });
 }
-async function profile(){
+async function profile(onClose){
  const value=await api('/profile'),dialog=el('dialog');dialog.className='account-card account-settings';
  dialog.append(el('h2','模型与账号'),el('p',session.user.email));const form=el('form');
  const label=el('label','服务商'),provider=el('select');for(const [v,t] of [['openai','OpenAI'],['qwen','Qwen / 阿里云百炼'],['deepseek','DeepSeek'],['compatible','其他兼容接口']]){const o=el('option',t);o.value=v;provider.append(o);}provider.value=value.provider||'openai';label.append(provider);form.append(label);
@@ -65,7 +141,8 @@ async function profile(){
   const pricing=Object.values(prices).every(n=>n.value!=='')?Object.fromEntries(Object.entries(prices).map(([id,n])=>[id,Number(n.value)])):null;
   await api('/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:provider.value,protocol:protocol.value,base_url:base.value,model:model.value,api_key:key.value,pricing})});key.value='';status.textContent='配置已保存。';document.getElementById('chat-model').textContent=model.value;
  }catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
- const close=el('button','关闭');close.type='button';close.onclick=()=>{dialog.close();dialog.remove();};const remove=el('button','移除保存的 API 配置');remove.type='button';remove.onclick=async()=>{await api('/profile',{method:'DELETE'});key.value='';status.textContent='配置已移除。';};
+ const close=el('button','关闭');close.type='button';close.onclick=()=>dialog.close();const remove=el('button','移除保存的 API 配置');remove.type='button';remove.onclick=async()=>{await api('/profile',{method:'DELETE'});key.value='';status.textContent='配置已移除。';};
+ dialog.addEventListener('close',()=>{dialog.remove();onClose();},{once:true});
  dialog.append(form,status,remove,close);document.body.append(dialog);dialog.showModal();
 }
 start();

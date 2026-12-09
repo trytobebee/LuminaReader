@@ -1,1 +1,112 @@
 .account-loading #app{display:none!important}.account-loading{background:#f6f5f1;min-height:100vh}.account-card{font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#263c30;background:#fff;border:1px solid #dce5dd;border-radius:20px;padding:32px;width:min(460px,calc(100% - 32px));box-sizing:border-box;margin:8vh auto}.account-card h1{font-size:26px;letter-spacing:-.5px}.account-card h2{margin-top:0}.account-card p{font-size:13px;line-height:1.7;color:#718077}.account-card label{display:flex;flex-direction:column;gap:8px;font-size:13px;margin:18px 0}.account-card input,.account-card select{font:inherit;padding:11px 12px;border:1px solid #d3ddd5;border-radius:9px;min-width:0;background:#fff;color:#263c30}.account-card button{font:inherit;border:0;border-radius:9px;padding:11px 16px;cursor:pointer;background:#30543d;color:white;margin:5px 5px 0 0}.account-card button:disabled{opacity:.5;cursor:wait}.account-card .account-link{display:block;background:transparent;color:#41624c;padding-left:0;font-size:13px}.account-card .account-status{min-height:20px;color:#526b58}.account-settings{max-height:90vh;overflow:auto;margin:auto}.account-settings::backdrop{background:#192b2355}.account-card details{font-size:12px;line-height:1.6}.account-loading-note{text-align:center;padding:20vh 20px;color:#526b58}
+
+.account-control {
+    position: relative;
+    flex: 0 0 auto;
+}
+.account-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 3px 10px 3px 4px;
+    border: 1px solid #d9ded2;
+    border-radius: 9px;
+    background: #faf9f4;
+    color: #2c4535;
+}
+.account-trigger:hover,
+.account-trigger[aria-expanded="true"] {
+    background: #edf1e6;
+    border-color: #bccab9;
+}
+.account-initial {
+    display: grid;
+    width: 27px;
+    height: 27px;
+    place-items: center;
+    border-radius: 50%;
+    background: #dce8d7;
+    color: #2b523a;
+    font-size: 13px;
+    font-weight: 600;
+}
+.account-trigger-email {
+    display: block;
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.account-panel {
+    position: absolute;
+    z-index: 8;
+    top: calc(100% + 9px);
+    right: 0;
+    width: min(280px, calc(100vw - 96px));
+    padding: 6px;
+    box-sizing: border-box;
+    border: 1px solid #dce3d9;
+    border-radius: 12px;
+    background: #fffcf6;
+    box-shadow: 0 10px 28px #1a2e2421;
+    color: #263e30;
+}
+.account-identity {
+    display: grid;
+    gap: 5px;
+    padding: 9px 10px 11px;
+    margin: 0 1px 5px;
+    border-bottom: 1px solid #e4e8e0;
+}
+.account-identity span {
+    color: #52675a;
+    font-size: 11px;
+}
+.account-identity strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.account-panel button {
+    display: block;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-size: 13px;
+}
+.account-panel button:not(:disabled):hover {
+    background: #eaf0e6;
+}
+.account-panel .account-logout {
+    color: #774e44;
+}
+.account-panel-status {
+    margin: 6px 10px;
+    color: #774e44;
+    font-size: 12px;
+}
+.account-panel-status:empty {
+    display: none;
+}
+@media (max-width: 1000px) {
+    .header-actions:has(.account-control) {
+        gap: 8px;
+    }
+    .account-trigger {
+        padding: 3px 4px;
+    }
+    .account-trigger-email {
+        display: none;
+    }
+}
+@media (max-width: 750px) {
+    .workspace-header:has(.account-control) {
+        gap: 8px;
+        padding-inline: 12px;
+    }
+}
